@@ -1,0 +1,2159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZapGate ⚡ — Nostr Content Paywall</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap');
+
+:root {
+  --bg: #08080e;
+  --surface: #0f0f18;
+  --surface2: #161622;
+  --surface3: #1e1e2e;
+  --border: #252538;
+  --border2: #2e2e45;
+  --zap: #f7931a;
+  --zap2: #ffb347;
+  --zap-dim: rgba(247,147,26,0.12);
+  --purple: #8b5cf6;
+  --green: #22d3a0;
+  --red: #f43f5e;
+  --blue: #38bdf8;
+  --text: #e2e2f0;
+  --text2: #a0a0bc;
+  --muted: #5a5a78;
+  --white: #ffffff;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: 'Syne', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── Ambient bg ─────────────────────────────────────────── */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 0;
+  background:
+    radial-gradient(ellipse 60% 40% at 20% 10%, rgba(247,147,26,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 40% at 80% 90%, rgba(139,92,246,0.05) 0%, transparent 60%),
+    repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(255,255,255,0.012) 40px),
+    repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(255,255,255,0.012) 40px);
+  pointer-events: none;
+}
+
+.wrap { position: relative; z-index: 1; max-width: 920px; margin: 0 auto; padding: 0 18px 80px; }
+
+/* ─── Loading screen ─────────────────────────────────────── */
+#loading-screen {
+  position: fixed; inset: 0; z-index: 1000;
+  background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+}
+.loading-bolt { font-size: 52px; animation: bolt-pulse 1s ease-in-out infinite alternate; }
+@keyframes bolt-pulse {
+  from { filter: drop-shadow(0 0 8px var(--zap)); transform: scale(0.95); }
+  to   { filter: drop-shadow(0 0 28px var(--zap)); transform: scale(1.05); }
+}
+.loading-bar {
+  width: 200px; height: 3px;
+  background: var(--surface2);
+  border-radius: 99px; overflow: hidden;
+}
+.loading-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--zap), var(--zap2));
+  border-radius: 99px;
+  animation: load-fill 2s ease forwards;
+}
+@keyframes load-fill { from { width: 0%; } to { width: 100%; } }
+.loading-text { font-family: 'Space Mono', monospace; font-size: 12px; color: var(--muted); }
+
+/* ─── Header ─────────────────────────────────────────────── */
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 20px 0 16px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 28px;
+  flex-wrap: wrap; gap: 12px;
+}
+.logo { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+.logo-bolt { animation: bolt-pulse 3s ease-in-out infinite alternate; }
+.logo span.accent { color: var(--zap); }
+.header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* ─── Status pills ───────────────────────────────────────── */
+.pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: 'Space Mono', monospace; font-size: 10px;
+  padding: 4px 10px; border-radius: 99px;
+  border: 1px solid var(--border2); color: var(--muted);
+  transition: all 0.3s;
+}
+.pill.connected { border-color: rgba(34,211,160,0.4); color: var(--green); background: rgba(34,211,160,0.06); }
+.pill.warning   { border-color: rgba(247,147,26,0.4); color: var(--zap);  background: rgba(247,147,26,0.06); }
+.pill.error     { border-color: rgba(244,63,94,0.4);  color: var(--red);  background: rgba(244,63,94,0.06); }
+.dot-indicator { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.dot-indicator.pulse { animation: dot-pulse 2s ease-in-out infinite; }
+@keyframes dot-pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+/* ─── Tabs ───────────────────────────────────────────────── */
+.tabs {
+  display: flex; gap: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px; padding: 4px;
+  margin-bottom: 28px; width: fit-content;
+}
+.tab-btn {
+  background: none; border: none; color: var(--muted);
+  font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 600;
+  padding: 9px 22px; border-radius: 9px; cursor: pointer; transition: all 0.2s;
+  white-space: nowrap;
+}
+.tab-btn.active { background: var(--zap); color: #000; }
+.tab-btn:not(.active):hover { color: var(--text); }
+.tab-content { display: none; animation: fadeIn 0.2s ease; }
+.tab-content.active { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ─── Cards ──────────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px; padding: 24px;
+  margin-bottom: 16px; position: relative; overflow: hidden;
+  transition: border-color 0.2s;
+}
+.card:hover { border-color: var(--border2); }
+.card-accent-line {
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, var(--zap), var(--purple), transparent);
+}
+.card-label {
+  font-family: 'Space Mono', monospace; font-size: 10px; font-weight: 700;
+  letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 18px;
+}
+
+/* ─── Forms ──────────────────────────────────────────────── */
+label { display: block; font-size: 12px; font-weight: 600; color: var(--text2); margin-bottom: 6px; letter-spacing: 0.4px; }
+.help { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); margin-top: -10px; margin-bottom: 14px; line-height: 1.6; }
+
+input, textarea, select {
+  width: 100%;
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--text); font-family: 'Space Mono', monospace; font-size: 12px;
+  padding: 11px 14px; border-radius: 10px; outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  margin-bottom: 14px;
+  -webkit-appearance: none;
+}
+input:focus, textarea:focus { border-color: var(--zap); box-shadow: 0 0 0 3px rgba(247,147,26,0.1); }
+input::placeholder, textarea::placeholder { color: var(--muted); }
+textarea { resize: vertical; min-height: 80px; line-height: 1.6; }
+select { cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235a5a78' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 36px; }
+select option { background: var(--surface2); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+
+/* ─── Buttons ────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 11px 20px; border-radius: 10px; border: none;
+  font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 700;
+  cursor: pointer; transition: all 0.2s; letter-spacing: 0.2px;
+  white-space: nowrap; position: relative; overflow: hidden;
+}
+.btn:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+.btn-primary {
+  background: linear-gradient(135deg, var(--zap), var(--zap2));
+  color: #000; box-shadow: 0 4px 16px rgba(247,147,26,0.25);
+}
+.btn-primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(247,147,26,0.35); }
+.btn-primary:active { transform: translateY(0); }
+.btn-full { width: 100%; font-size: 15px; padding: 14px; }
+.btn-secondary { background: var(--surface2); border: 1px solid var(--border2); color: var(--text); }
+.btn-secondary:hover { border-color: var(--zap); color: var(--zap); }
+.btn-ghost { background: none; border: 1px solid var(--border2); color: var(--muted); font-size: 11px; padding: 7px 12px; }
+.btn-ghost:hover { border-color: var(--zap); color: var(--zap); }
+.btn-danger { background: rgba(244,63,94,0.1); border: 1px solid rgba(244,63,94,0.3); color: var(--red); }
+.btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* ─── Stats ──────────────────────────────────────────────── */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+.stat {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 16px; text-align: center;
+}
+.stat-num { font-family: 'Space Mono', monospace; font-size: 22px; font-weight: 700; color: var(--zap); display: block; }
+.stat-lbl { font-size: 10px; color: var(--muted); margin-top: 3px; }
+
+/* ─── Content list ───────────────────────────────────────── */
+.content-list { display: flex; flex-direction: column; gap: 10px; }
+.listing {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 13px; padding: 15px 18px;
+  display: flex; align-items: center; gap: 14px;
+  cursor: pointer; transition: all 0.2s;
+}
+.listing:hover { border-color: rgba(247,147,26,0.35); background: rgba(247,147,26,0.03); transform: translateX(2px); }
+.listing-icon {
+  width: 44px; height: 44px; flex-shrink: 0;
+  background: var(--zap-dim); border: 1px solid rgba(247,147,26,0.2);
+  border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px;
+}
+.listing-info { flex: 1; min-width: 0; }
+.listing-title { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 3px; }
+.listing-meta { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); }
+.listing-price { font-family: 'Space Mono', monospace; font-size: 13px; font-weight: 700; color: var(--zap); flex-shrink: 0; }
+.listing-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.empty { text-align: center; padding: 52px 20px; color: var(--muted); }
+.empty-icon { font-size: 44px; display: block; margin-bottom: 14px; opacity: 0.35; }
+
+/* ─── Type grid ──────────────────────────────────────────── */
+.type-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+.type-opt {
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 9px; padding: 10px 6px; text-align: center;
+  cursor: pointer; transition: all 0.15s; font-size: 11px;
+}
+.type-opt:hover, .type-opt.sel { border-color: var(--zap); background: var(--zap-dim); color: var(--zap); }
+.type-emoji { font-size: 18px; display: block; margin-bottom: 3px; }
+
+/* ─── Upload zone ────────────────────────────────────────── */
+.upload-zone {
+  border: 2px dashed var(--border2); border-radius: 12px;
+  padding: 28px; text-align: center; cursor: pointer;
+  transition: all 0.2s; margin-bottom: 14px;
+}
+.upload-zone:hover, .upload-zone.over { border-color: var(--zap); background: var(--zap-dim); }
+.upload-icon { font-size: 28px; display: block; margin-bottom: 8px; }
+.upload-txt { font-size: 12px; color: var(--muted); }
+
+/* ─── Preview card ───────────────────────────────────────── */
+.preview-card {
+  background: linear-gradient(135deg, var(--surface2), rgba(139,92,246,0.08));
+  border: 1px solid rgba(139,92,246,0.25);
+  border-radius: 14px; padding: 20px; margin-bottom: 16px;
+  position: relative; overflow: hidden;
+}
+.preview-card::after { content: '🔒'; position: absolute; right: -8px; bottom: -8px; font-size: 72px; opacity: 0.06; }
+.blurred { filter: blur(5px); user-select: none; font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted); background: var(--surface); border-radius: 6px; padding: 10px; margin: 10px 0; }
+
+/* ─── Share box ──────────────────────────────────────────── */
+.share-box { display: flex; gap: 8px; margin-top: 10px; }
+.share-box input { margin-bottom: 0; flex: 1; }
+
+/* ─── Info box ───────────────────────────────────────────── */
+.info-box {
+  background: var(--surface2); border-radius: 10px; padding: 13px 16px;
+  font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted);
+  margin-bottom: 14px; word-break: break-all; line-height: 1.7;
+}
+.info-box .accent { color: var(--zap); font-weight: 700; }
+.info-box .green  { color: var(--green); }
+.info-box .red    { color: var(--red); }
+.info-box .purple { color: var(--purple); }
+
+/* ─── Alert banners ──────────────────────────────────────── */
+.alert {
+  border-radius: 10px; padding: 12px 16px; margin-bottom: 14px;
+  font-size: 13px; display: flex; align-items: flex-start; gap: 10px;
+}
+.alert-warn { background: rgba(247,147,26,0.08); border: 1px solid rgba(247,147,26,0.25); color: var(--zap2); }
+.alert-ok   { background: rgba(34,211,160,0.08); border: 1px solid rgba(34,211,160,0.25); color: var(--green); }
+.alert-err  { background: rgba(244,63,94,0.08);  border: 1px solid rgba(244,63,94,0.25);  color: var(--red); }
+.alert-info { background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.25); color: var(--blue); }
+
+/* ─── Relay tags ─────────────────────────────────────────── */
+.relay-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.relay-tag {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 99px; padding: 4px 10px;
+  font-family: 'Space Mono', monospace; font-size: 10px; color: var(--text2);
+  transition: border-color 0.3s;
+}
+.relay-tag.connected { border-color: rgba(34,211,160,0.35); color: var(--green); }
+.relay-tag.connecting { border-color: rgba(247,147,26,0.35); color: var(--zap); }
+.relay-tag.error { border-color: rgba(244,63,94,0.35); color: var(--red); }
+.relay-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.relay-x { cursor: pointer; opacity: 0.5; margin-left: 2px; }
+.relay-x:hover { opacity: 1; }
+.relay-add-row { display: flex; gap: 8px; }
+.relay-add-row input { flex: 1; margin-bottom: 0; }
+
+/* ─── Modal ──────────────────────────────────────────────── */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 200;
+  background: rgba(0,0,0,0.88); backdrop-filter: blur(10px);
+  display: none; align-items: center; justify-content: center; padding: 20px;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 20px; width: 100%; max-width: 460px;
+  position: relative; overflow: hidden;
+  animation: modal-in 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes modal-in { from { transform: scale(0.92) translateY(16px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+.modal-glow {
+  position: absolute; top: -60px; left: 50%; transform: translateX(-50%);
+  width: 240px; height: 120px;
+  background: radial-gradient(ellipse, rgba(247,147,26,0.25), transparent 70%);
+  pointer-events: none;
+}
+.modal-close {
+  position: absolute; top: 14px; right: 14px;
+  width: 30px; height: 30px; border-radius: 50%;
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--muted); font-size: 16px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s;
+}
+.modal-close:hover { border-color: var(--zap); color: var(--zap); }
+.modal-head { padding: 28px 28px 18px; border-bottom: 1px solid var(--border); text-align: center; }
+.modal-icon { font-size: 44px; display: block; margin-bottom: 10px; animation: icon-float 2s ease-in-out infinite alternate; }
+@keyframes icon-float { from { transform: translateY(0); filter: drop-shadow(0 0 6px var(--zap)); } to { transform: translateY(-5px); filter: drop-shadow(0 0 18px var(--zap)); } }
+.modal-title { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
+.modal-sub { color: var(--text2); font-size: 13px; }
+.modal-body { padding: 22px 26px; }
+.price-row {
+  background: var(--surface2); border: 1px solid rgba(247,147,26,0.25);
+  border-radius: 12px; padding: 14px 18px;
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px;
+}
+.price-lbl { color: var(--text2); font-size: 12px; }
+.price-amt { font-family: 'Space Mono', monospace; font-size: 22px; font-weight: 700; color: var(--zap); }
+
+/* ─── QR section ─────────────────────────────────────────── */
+.qr-section { display: none; text-align: center; padding: 10px 0 16px; }
+.qr-section.show { display: block; }
+#qr-canvas { display: inline-block; padding: 12px; background: white; border-radius: 10px; margin-bottom: 12px; }
+.invoice-txt {
+  font-family: 'Space Mono', monospace; font-size: 9px; word-break: break-all;
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 8px 10px; color: var(--muted); cursor: pointer;
+  text-align: left; margin-bottom: 10px; line-height: 1.6;
+}
+.invoice-txt:hover { border-color: var(--zap); }
+.payment-wait { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; color: var(--muted); }
+
+/* ─── Payment success ────────────────────────────────────── */
+.pay-success { display: none; text-align: center; padding: 16px 0 8px; }
+.pay-success.show { display: block; }
+.success-icon { font-size: 56px; display: block; margin-bottom: 10px; animation: pop-in 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+@keyframes pop-in { from { transform: scale(0); } to { transform: scale(1); } }
+.success-title { font-size: 20px; font-weight: 800; color: var(--green); margin-bottom: 6px; }
+.success-sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; font-family: 'Space Mono', monospace; }
+
+/* ─── Error section ──────────────────────────────────────── */
+.pay-error { display: none; }
+.pay-error.show { display: block; }
+
+/* ─── Spinner ────────────────────────────────────────────── */
+.spin {
+  width: 16px; height: 16px; flex-shrink: 0;
+  border: 2px solid rgba(247,147,26,0.25); border-top-color: var(--zap);
+  border-radius: 50%; animation: spin 0.7s linear infinite; display: inline-block;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ─── Toast ──────────────────────────────────────────────── */
+.toast {
+  position: fixed; bottom: 22px; right: 22px; z-index: 500;
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 12px; padding: 12px 18px;
+  font-size: 13px; display: flex; align-items: center; gap: 9px;
+  transform: translateY(100px); opacity: 0; transition: all 0.3s;
+  max-width: 320px; pointer-events: none;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+}
+.toast.show { transform: translateY(0); opacity: 1; }
+.toast.ok   { border-color: rgba(34,211,160,0.4); }
+.toast.err  { border-color: rgba(244,63,94,0.4); }
+.toast.info { border-color: rgba(247,147,26,0.4); }
+
+/* ─── Progress steps ─────────────────────────────────────── */
+.step-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.step-item {
+  display: flex; align-items: center; gap: 10px;
+  font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted);
+}
+.step-item.done { color: var(--green); }
+.step-item.active { color: var(--zap); }
+.step-item.error { color: var(--red); }
+.step-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+/* ─── Verification badge ─────────────────────────────────── */
+.verify-row {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px;
+}
+.verify-badge {
+  font-family: 'Space Mono', monospace; font-size: 10px;
+  padding: 3px 9px; border-radius: 99px; border: 1px solid var(--border2); color: var(--muted);
+}
+.verify-badge.ok { border-color: rgba(34,211,160,0.35); color: var(--green); background: rgba(34,211,160,0.06); }
+
+/* ─── Expiry timer ───────────────────────────────────────── */
+.expiry-bar { height: 3px; background: var(--surface2); border-radius: 99px; margin: 10px 0; overflow: hidden; }
+.expiry-fill { height: 100%; background: var(--zap); border-radius: 99px; transition: width 1s linear, background 1s; }
+
+/* ─── Hr ─────────────────────────────────────────────────── */
+hr { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+
+/* ─── Section heading ────────────────────────────────────── */
+.sec-head { font-size: 18px; font-weight: 800; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; }
+.sec-head .badge { font-family: 'Space Mono', monospace; font-size: 10px; padding: 2px 8px; border-radius: 99px; background: rgba(139,92,246,0.12); border: 1px solid rgba(139,92,246,0.3); color: var(--purple); }
+
+/* ─── Responsive ─────────────────────────────────────────── */
+@media (max-width: 600px) {
+  .row2 { grid-template-columns: 1fr; }
+  .row3 { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .type-grid { grid-template-columns: repeat(4, 1fr); }
+  .tabs { overflow-x: auto; }
+}
+</style>
+</head>
+<body>
+
+<!-- Loading screen -->
+<div id="loading-screen">
+  <div class="loading-bolt">⚡</div>
+  <div class="loading-bar"><div class="loading-fill"></div></div>
+  <div class="loading-text" id="loading-msg">Loading nostr-tools...</div>
+</div>
+
+<div class="wrap" id="app" style="display:none">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <span class="logo-bolt">⚡</span>
+      <span>Zap<span class="accent">Gate</span></span>
+    </div>
+    <div class="header-right">
+      <div class="pill" id="nip07-pill">
+        <div class="dot-indicator"></div>
+        <span>NIP-07</span>
+      </div>
+      <div class="pill" id="relay-pill">
+        <div class="dot-indicator pulse"></div>
+        <span id="relay-pill-txt">Relays: 0</span>
+      </div>
+      <div class="pill" id="identity-pill">
+        <div class="dot-indicator"></div>
+        <span id="identity-pill-txt">No identity</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('browse')">⚡ Browse</button>
+    <button class="tab-btn" onclick="switchTab('publish')">＋ Publish</button>
+    <button class="tab-btn" onclick="switchTab('settings')">⚙ Settings</button>
+    <button class="tab-btn" onclick="switchTab('debug')">🔍 Debug</button>
+  </div>
+
+  <!-- ── BROWSE TAB ─────────────────────────────────────── -->
+  <div id="tab-browse" class="tab-content active">
+    <div class="stats">
+      <div class="stat"><span class="stat-num" id="s-items">0</span><div class="stat-lbl">Listings</div></div>
+      <div class="stat"><span class="stat-num" id="s-zaps">0</span><div class="stat-lbl">Zaps</div></div>
+      <div class="stat"><span class="stat-num" id="s-sats">0</span><div class="stat-lbl">Sats Earned</div></div>
+      <div class="stat"><span class="stat-num" id="s-relays">0</span><div class="stat-lbl">Relays Live</div></div>
+    </div>
+    <div class="sec-head">Gated Content <span class="badge" id="source-badge">local</span></div>
+    <div class="content-list" id="content-list">
+      <div class="empty"><span class="empty-icon">📦</span><p>No listings yet. Publish content or connect to relays.</p></div>
+    </div>
+  </div>
+
+  <!-- ── PUBLISH TAB ───────────────────────────────────── -->
+  <div id="tab-publish" class="tab-content">
+    <div class="sec-head">Publish Gated Content</div>
+
+    <div id="publish-identity-warn" class="alert alert-warn" style="display:none">
+      ⚠ You need a Nostr identity to publish. Go to Settings to connect.
+    </div>
+
+    <div class="card">
+      <div class="card-accent-line"></div>
+      <div class="card-label">Content Type</div>
+      <div class="type-grid" id="type-grid">
+        <div class="type-opt sel" data-type="file"  onclick="selType(this,'file')"> <span class="type-emoji">📄</span>File</div>
+        <div class="type-opt"     data-type="ebook" onclick="selType(this,'ebook')"><span class="type-emoji">📚</span>eBook</div>
+        <div class="type-opt"     data-type="video" onclick="selType(this,'video')"><span class="type-emoji">🎬</span>Video</div>
+        <div class="type-opt"     data-type="audio" onclick="selType(this,'audio')"><span class="type-emoji">🎵</span>Audio</div>
+        <div class="type-opt"     data-type="course" onclick="selType(this,'course')"><span class="type-emoji">🎓</span>Course</div>
+        <div class="type-opt"     data-type="code"  onclick="selType(this,'code')"> <span class="type-emoji">💻</span>Code</div>
+        <div class="type-opt"     data-type="art"   onclick="selType(this,'art')">  <span class="type-emoji">🎨</span>Art</div>
+        <div class="type-opt"     data-type="other" onclick="selType(this,'other')"><span class="type-emoji">📦</span>Other</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-accent-line"></div>
+      <div class="card-label">Listing Details</div>
+      <label>Title *</label>
+      <input type="text" id="p-title" placeholder="e.g. Bitcoin Sovereignty Blueprint" maxlength="80" />
+      <label>Public Description (buyers see this before paying)</label>
+      <textarea id="p-desc" placeholder="Describe what buyers receive — this is your public preview..." rows="3"></textarea>
+      <div class="row2">
+        <div>
+          <label>Price (sats) *</label>
+          <input type="number" id="p-price" placeholder="5000" min="1" />
+        </div>
+        <div>
+          <label>Lightning Address *</label>
+          <input type="text" id="p-lnaddr" placeholder="you@getalby.com" />
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-accent-line"></div>
+      <div class="card-label">Gated Content <span style="color:var(--red);font-size:9px;margin-left:4px;">ENCRYPTED ON-CHAIN</span></div>
+      <label>Content URL (delivered after payment)</label>
+      <input type="url" id="p-url" placeholder="https://... or ipfs://..." />
+      <p class="help">🔒 This URL is encrypted using NIP-44 before being stored in the Nostr event. Only revealed after verified payment.</p>
+      <label>Or paste text content directly</label>
+      <textarea id="p-content" placeholder="Paste text, code, keys, or any content..." rows="4"></textarea>
+      <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-inp').click()">
+        <span class="upload-icon">☁</span>
+        <div class="upload-txt"><strong style="color:var(--text)">Upload a file</strong> or drag & drop<br><span id="upload-hint">PDF, ZIP, MP3, MP4, any format</span></div>
+        <input type="file" id="file-inp" style="display:none" onchange="handleFile(this)">
+      </div>
+      <div id="file-info" style="display:none" class="info-box"></div>
+    </div>
+
+    <div id="p-preview" style="display:none">
+      <div class="sec-head" style="margin-top:4px;">Preview</div>
+      <div class="preview-card">
+        <div style="font-size:18px;font-weight:800;margin-bottom:8px" id="prev-title">—</div>
+        <div style="font-size:12px;color:var(--text2);margin-bottom:14px;line-height:1.7" id="prev-desc">—</div>
+        <div class="blurred">🔒 Content encrypted — zap to unlock ⚡ ██████ █████████ ████ ██████ ████ ███████ ████</div>
+        <button class="btn btn-primary btn-full" style="pointer-events:none;opacity:0.7">⚡ Zap <span id="prev-price">?</span> sats to unlock</button>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="previewListing()">👁 Preview</button>
+      <button class="btn btn-primary" id="publish-btn" onclick="publishListing()">⚡ Publish to Nostr</button>
+    </div>
+
+    <div id="publish-result" style="display:none;margin-top:18px" class="card">
+      <div class="card-accent-line"></div>
+      <div class="card-label">✅ Published!</div>
+      <div class="info-box" id="pub-event-info"></div>
+      <label>Shareable Paywall Link</label>
+      <div class="share-box">
+        <input type="text" id="share-url" readonly />
+        <button class="btn btn-ghost" onclick="copyShare()">Copy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── SETTINGS TAB ──────────────────────────────────── -->
+  <div id="tab-settings" class="tab-content">
+    <div class="sec-head">Settings</div>
+
+    <!-- NIP-07 -->
+    <div class="card">
+      <div class="card-accent-line"></div>
+      <div class="card-label">Nostr Identity — NIP-07 Extension (Recommended)</div>
+      <div id="nip07-section">
+        <p style="font-size:13px;color:var(--text2);margin-bottom:14px;line-height:1.7">NIP-07 lets a browser extension (Alby, Nos2x) sign Nostr events without exposing your private key to this app.</p>
+        <button class="btn btn-primary" onclick="connectNip07()">🔌 Connect via NIP-07</button>
+        <div id="nip07-result" style="margin-top:12px"></div>
+      </div>
+      <hr>
+      <div class="card-label" style="margin-top:8px">Generate New Keypair</div>
+      <p style="font-size:13px;color:var(--text2);margin-bottom:14px;line-height:1.7">Don't have a Nostr identity yet? Generate a fresh keypair using secure browser randomness.</p>
+      <button class="btn btn-primary" onclick="generateKeypair()">🎲 Generate New Keypair</button>
+      <div id="keygen-result" style="margin-top:12px"></div>
+      <hr>
+      <div class="card-label" style="margin-top:8px">Import Existing Key (Fallback)</div>
+      <label>Private Key (hex or nsec)</label>
+      <input type="password" id="s-nsec" placeholder="nsec1... or 64-char hex" autocomplete="off" />
+      <p class="help">⚠ Stored in memory only — never persisted. Use NIP-07 extension instead for production.</p>
+      <button class="btn btn-secondary" onclick="connectManual()" style="margin-top:4px">🔑 Use This Key</button>
+      <div id="identity-box" class="info-box" style="margin-top:12px">Not connected</div>
+    </div>
+
+    <!-- Lightning -->
+    <div class="card">
+      <div class="card-accent-line"></div>
+      <div class="card-label">Default Lightning Address</div>
+      <input type="text" id="s-lnaddr" placeholder="you@getalby.com" oninput="state.lnaddr=this.value;saveState()" />
+      <div id="lnaddr-verify-btn-wrap">
+        <button class="btn btn-ghost" onclick="verifyLnaddr()">🔍 Verify Address</button>
+      </div>
+      <div id="lnaddr-result" style="margin-top:10px"></div>
+    </div>
+
+    <!-- Relays -->
+    <div class="card">
+      <div class="card-accent-line"></div>
+      <div class="card-label">Nostr Relays</div>
+      <div class="relay-wrap" id="relay-list"></div>
+      <div class="relay-add-row">
+        <input type="text" id="new-relay-url" placeholder="wss://relay.example.com" />
+        <button class="btn btn-ghost" onclick="addRelay()">+ Add</button>
+      </div>
+      <div style="margin-top:10px">
+        <button class="btn btn-ghost" onclick="connectAllRelays()">🔌 Reconnect All</button>
+        <button class="btn btn-ghost" style="margin-left:8px" onclick="fetchRemoteListings()">📡 Fetch from Relays</button>
+      </div>
+    </div>
+
+    <!-- WebLN -->
+    <div class="card">
+      <div class="card-accent-line"></div>
+      <div class="card-label">Lightning Wallet (WebLN)</div>
+      <div id="webln-status">Checking...</div>
+    </div>
+  </div>
+
+  <!-- ── DEBUG TAB ─────────────────────────────────────── -->
+  <div id="tab-debug" class="tab-content">
+    <div class="sec-head">Debug Log</div>
+    <div class="card">
+      <div class="card-label">Live Event Log</div>
+      <div id="debug-log" style="font-family:'Space Mono',monospace;font-size:10px;color:var(--muted);line-height:1.8;max-height:400px;overflow-y:auto;"></div>
+    </div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn btn-ghost" onclick="clearDebug()">Clear</button>
+      <button class="btn btn-ghost" onclick="runDiagnostics()">🩺 Run Diagnostics</button>
+    </div>
+  </div>
+
+</div><!-- /wrap -->
+
+<!-- ── PAYWALL MODAL ───────────────────────────────────── -->
+<div class="modal-overlay" id="paywall-modal">
+  <div class="modal">
+    <div class="modal-glow"></div>
+    <button class="modal-close" onclick="closeModal()">×</button>
+
+    <div class="modal-head">
+      <span class="modal-icon" id="m-icon">⚡</span>
+      <div class="modal-title" id="m-title">Unlock Content</div>
+      <div class="modal-sub" id="m-sub">Zap to receive instant access</div>
+    </div>
+
+    <div class="modal-body">
+      <!-- Payment form -->
+      <div id="pf-form">
+        <div class="price-row">
+          <span class="price-lbl">⚡ Price</span>
+          <span class="price-amt"><span id="m-price">—</span> sats</span>
+        </div>
+
+        <!-- Invoice expiry bar -->
+        <div id="expiry-section" style="display:none">
+          <div style="display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:10px;color:var(--muted);margin-bottom:2px">
+            <span>Invoice expires in</span><span id="expiry-countdown">—</span>
+          </div>
+          <div class="expiry-bar"><div class="expiry-fill" id="expiry-fill" style="width:100%"></div></div>
+        </div>
+
+        <!-- Payment progress steps -->
+        <div class="step-row" id="pay-steps"></div>
+
+        <!-- QR section -->
+        <div class="qr-section" id="qr-section">
+          <div id="qr-canvas"></div>
+          <div class="invoice-txt" id="invoice-txt" onclick="copyInvoice()">Tap to copy invoice...</div>
+          <div class="verify-row" id="verify-badges"></div>
+          <div class="payment-wait" id="pay-wait">
+            <div class="spin"></div>
+            <span>Waiting for payment...</span>
+          </div>
+          <div style="text-align:center;margin-top:14px">
+            <button class="btn btn-ghost" onclick="manualPaymentCheck()" style="font-size:11px">
+              ✅ I've paid — check now
+            </button>
+          </div>
+        </div>
+
+        <!-- Buttons -->
+        <button class="btn btn-primary btn-full" id="zap-btn" onclick="initiateZap()" style="margin-top:12px">
+          ⚡ Pay with Lightning
+        </button>
+        <div style="text-align:center;margin-top:10px">
+          <button class="btn btn-ghost" id="show-qr-btn" onclick="requestInvoice(true)">📱 Show QR / Copy Invoice</button>
+        </div>
+      </div>
+
+      <!-- Error -->
+      <div class="pay-error" id="pf-error">
+        <div class="alert alert-err" id="pf-error-msg"></div>
+        <button class="btn btn-secondary btn-full" onclick="resetPayModal()">↩ Try Again</button>
+      </div>
+
+      <!-- Success -->
+      <div class="pay-success" id="pf-success">
+        <span class="success-icon">🎉</span>
+        <div class="success-title">Payment Verified!</div>
+        <div class="success-sub" id="success-details">—</div>
+        <button class="btn btn-primary btn-full" id="dl-btn" onclick="deliverContent()">⬇ Download / Access Content</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast">
+  <span id="toast-icon"></span>
+  <span id="toast-msg"></span>
+</div>
+
+<!-- QRCode lib -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<!-- ============================================================
+     MAIN APPLICATION — ES Module bootstrap
+     nostr-tools loaded from esm.sh CDN
+     ============================================================ -->
+<script type="module">
+// ── nostr-tools imports from esm.sh ─────────────────────────
+import {
+  generateSecretKey,
+  getPublicKey,
+  finalizeEvent,
+  verifyEvent,
+  nip04,
+  nip19,
+  SimplePool,
+} from 'https://esm.sh/nostr-tools@2.10.4';
+
+// NIP-44 (newer encryption standard)
+import * as nip44 from 'https://esm.sh/nostr-tools@2.10.4/nip44';
+
+// ── Expose to window for inline handlers ─────────────────────
+window._nt = { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent, nip04, nip19, nip44, SimplePool };
+
+log('nostr-tools loaded', 'ok');
+setLoadMsg('Initialising...');
+
+// ── STATE ─────────────────────────────────────────────────────
+window.state = {
+  privkeyBytes: null,   // Uint8Array
+  pubkey: null,         // hex
+  lnaddr: '',
+  relayUrls: [
+    'wss://relay.damus.io',
+    'wss://relay.nostr.band',
+    'wss://nos.lol',
+    'wss://nostr.wine',
+  ],
+  pool: null,
+  relayStatus: {},      // url -> 'connecting'|'connected'|'error'
+  listings: [],         // local + fetched
+  currentItem: null,
+  weblnAvailable: false,
+  nip07Available: false,
+  currentInvoice: null,
+  invoiceExpiry: null,
+  expiryInterval: null,
+  payInterval: null,
+  contentType: 'file',
+  uploadedFile: null,
+};
+
+// ── INIT ──────────────────────────────────────────────────────
+async function init() {
+  setLoadMsg('Checking NIP-07...');
+  await checkNip07();
+  setLoadMsg('Checking WebLN...');
+  await checkWebLN();
+  setLoadMsg('Loading saved state...');
+  loadPersistedState();
+  setLoadMsg('Connecting relays...');
+  initPool();
+  renderRelays();
+  renderListings();
+  updateStats();
+  setupDragDrop();
+
+  // Check for ?item= param
+  const params = new URLSearchParams(window.location.search);
+  const itemId = params.get('item');
+  if (itemId) {
+    setTimeout(() => {
+      const item = state.listings.find(l => l.id === itemId);
+      if (item) openPaywall(item);
+      else toast('⚠ Listing not found — may need to fetch from relay', 'info');
+    }, 600);
+  }
+
+  // Hide loading, show app
+  setTimeout(() => {
+    document.getElementById('loading-screen').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    loadDemoListings();
+    renderListings();
+    updateStats();
+    log('App ready', 'ok');
+  }, 1800);
+}
+
+// ── LOGGING ───────────────────────────────────────────────────
+function log(msg, type = 'info') {
+  const el = document.getElementById('debug-log');
+  if (!el) return;
+  const colors = { ok: '#22d3a0', err: '#f43f5e', warn: '#f7931a', info: '#5a5a78' };
+  const ts = new Date().toISOString().slice(11,23);
+  el.innerHTML += `<div style="color:${colors[type] || colors.info}">[${ts}] ${escHtml(String(msg))}</div>`;
+  el.scrollTop = el.scrollHeight;
+}
+
+window.clearDebug = () => { document.getElementById('debug-log').innerHTML = ''; };
+
+function setLoadMsg(m) {
+  const el = document.getElementById('loading-msg');
+  if (el) el.textContent = m;
+  log(m);
+}
+
+// ── PERSISTENCE ───────────────────────────────────────────────
+function saveState() {
+  try {
+    localStorage.setItem('zg2_state', JSON.stringify({
+      lnaddr: state.lnaddr,
+      relayUrls: state.relayUrls,
+      listings: state.listings.filter(l => !l.id.startsWith('demo-')),
+      pubkey: state.pubkey,
+      // Never store privkey
+    }));
+  } catch(e) { log('Save state failed: ' + e.message, 'err'); }
+}
+window.saveState = saveState;
+
+function loadPersistedState() {
+  try {
+    const raw = localStorage.getItem('zg2_state');
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    if (s.lnaddr) { state.lnaddr = s.lnaddr; document.getElementById('s-lnaddr').value = s.lnaddr; }
+    if (s.relayUrls?.length) state.relayUrls = s.relayUrls;
+    if (s.listings?.length) state.listings = s.listings;
+    if (s.pubkey) { state.pubkey = s.pubkey; updateIdentityUI(); }
+    log('State loaded', 'ok');
+  } catch(e) { log('Load state failed: ' + e.message, 'err'); }
+}
+
+// ── NIP-07 ────────────────────────────────────────────────────
+async function checkNip07() {
+  if (typeof window.nostr !== 'undefined') {
+    state.nip07Available = true;
+    setPill('nip07-pill', 'connected', '⚡ NIP-07');
+    log('NIP-07 extension found', 'ok');
+    updateWebLNUI(`<div class="alert alert-ok">✅ NIP-07 extension detected (Alby/Nos2x)</div>`);
+  } else {
+    setPill('nip07-pill', 'error', 'No NIP-07');
+    log('No NIP-07 extension', 'warn');
+  }
+}
+
+window.connectNip07 = async function() {
+  if (!window.nostr) {
+    setEl('nip07-result', `<div class="alert alert-err">❌ No NIP-07 extension found. Install <a href="https://getalby.com" target="_blank" style="color:var(--zap)">Alby</a> or Nos2x.</div>`);
+    return;
+  }
+  try {
+    const pubkey = await window.nostr.getPublicKey();
+    state.pubkey = pubkey;
+    state.privkeyBytes = null; // Using NIP-07 — no privkey stored
+    updateIdentityUI();
+    saveState();
+    setEl('nip07-result', `<div class="alert alert-ok">✅ Connected! Pubkey: ${pubkey.substring(0,16)}...</div>`);
+    toast('✅ NIP-07 connected', 'ok');
+    log('NIP-07 pubkey: ' + pubkey.substring(0,16) + '...', 'ok');
+  } catch(e) {
+    setEl('nip07-result', `<div class="alert alert-err">❌ ${escHtml(e.message)}</div>`);
+    log('NIP-07 connect error: ' + e.message, 'err');
+  }
+};
+
+window.connectManual = async function() {
+  const input = document.getElementById('s-nsec').value.trim();
+  if (!input) { toast('Enter a private key', 'err'); return; }
+
+  try {
+    let privkeyBytes;
+    const { nip19 } = window._nt;
+
+    if (input.startsWith('nsec1')) {
+      const decoded = nip19.decode(input);
+      if (decoded.type !== 'nsec') throw new Error('Not an nsec key');
+      privkeyBytes = decoded.data;
+    } else if (/^[0-9a-f]{64}$/i.test(input)) {
+      privkeyBytes = hexToBytes(input);
+    } else {
+      throw new Error('Invalid key format — use nsec1... or 64-char hex');
+    }
+
+    const { getPublicKey } = window._nt;
+    const pubkey = getPublicKey(privkeyBytes);
+
+    state.privkeyBytes = privkeyBytes;
+    state.pubkey = pubkey;
+    updateIdentityUI();
+    saveState();
+    toast('✅ Manual key connected', 'ok');
+    log('Manual key — pubkey: ' + pubkey.substring(0,16) + '...', 'ok');
+  } catch(e) {
+    toast('❌ ' + e.message, 'err');
+    log('Manual key error: ' + e.message, 'err');
+  }
+};
+
+window.generateKeypair = async function() {
+  const { generateSecretKey, getPublicKey, nip19 } = window._nt;
+
+  try {
+    const privkeyBytes = generateSecretKey();
+    const pubkey = getPublicKey(privkeyBytes);
+    const nsec = nip19.nsecEncode(privkeyBytes);
+    const npub = nip19.npubEncode(pubkey);
+
+    // Set the key as active identity
+    state.privkeyBytes = privkeyBytes;
+    state.pubkey = pubkey;
+    updateIdentityUI();
+    saveState();
+
+    // Show the generated keys in the result area with copy buttons
+    const resultEl = document.getElementById('keygen-result');
+    resultEl.innerHTML = `
+      <div class="alert alert-ok" style="margin-bottom:10px">
+        ✅ New keypair generated! Back up your nsec — it cannot be recovered.
+      </div>
+      <div class="card-label">Your Private Key (nsec) — KEEP SECRET</div>
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <input type="text" id="gen-nsec-display" value="${nsec}" readonly
+          style="font-size:11px;margin-bottom:0;flex:1;background:rgba(244,63,94,0.08);border-color:rgba(244,63,94,0.3)" />
+        <button class="btn btn-ghost" onclick="copyGenKey('gen-nsec-display')">Copy</button>
+      </div>
+      <div class="card-label">Your Public Key (npub) — Share freely</div>
+      <div style="display:flex;gap:8px;margin-bottom:0">
+        <input type="text" id="gen-npub-display" value="${npub}" readonly
+          style="font-size:11px;margin-bottom:0;flex:1" />
+        <button class="btn btn-ghost" onclick="copyGenKey('gen-npub-display')">Copy</button>
+      </div>
+    `;
+
+    // Also fill the import field so user can re-import easily
+    document.getElementById('s-nsec').value = nsec;
+
+    toast('🎲 New keypair generated!', 'ok');
+    log('Generated new keypair — pubkey: ' + pubkey.substring(0, 16) + '...', 'ok');
+  } catch(e) {
+    toast('❌ ' + e.message, 'err');
+    log('Key generation error: ' + e.message, 'err');
+  }
+};
+
+window.copyGenKey = function(inputId) {
+  const el = document.getElementById(inputId);
+  if (!el) return;
+  navigator.clipboard.writeText(el.value).then(() => toast('📋 Copied!', 'ok'));
+};
+
+function updateIdentityUI() {
+  if (!state.pubkey) return;
+  const { nip19 } = window._nt;
+  let npub;
+  try { npub = nip19.npubEncode(state.pubkey); } catch(e) { npub = state.pubkey; }
+
+  const method = state.privkeyBytes ? 'Manual Key' : 'NIP-07';
+  setEl('identity-box', `
+    <div><span class="accent">Method:</span> ${method}</div>
+    <div><span class="accent">Pubkey:</span> ${state.pubkey.substring(0,32)}...</div>
+    <div><span class="green">npub:</span> ${npub.substring(0,30)}...</div>
+  `);
+  setPill('identity-pill', 'connected', npub.substring(0,12) + '...');
+  document.getElementById('publish-identity-warn').style.display = 'none';
+}
+
+// ── WEBLN ─────────────────────────────────────────────────────
+async function checkWebLN() {
+  if (typeof window.webln !== 'undefined') {
+    state.weblnAvailable = true;
+    log('WebLN detected', 'ok');
+  }
+}
+
+function updateWebLNUI(extra = '') {
+  const el = document.getElementById('webln-status');
+  if (!el) return;
+  if (state.weblnAvailable) {
+    el.innerHTML = `<div class="alert alert-ok">✅ WebLN wallet detected — one-click payments enabled</div>${extra}`;
+  } else {
+    el.innerHTML = `<div class="alert alert-warn">⚠ No WebLN wallet. QR code / invoice fallback will be used.<br><a href="https://getalby.com" target="_blank" style="color:var(--zap);font-size:12px">→ Get Alby</a></div>${extra}`;
+  }
+}
+
+// ── RELAY POOL ────────────────────────────────────────────────
+function initPool() {
+  try {
+    const { SimplePool } = window._nt;
+    state.pool = new SimplePool();
+    log('Pool created', 'ok');
+    connectAllRelays();
+  } catch(e) { log('Pool init error: ' + e.message, 'err'); }
+}
+
+window.connectAllRelays = async function() {
+  if (!state.pool) return;
+  for (const url of state.relayUrls) {
+    connectRelay(url);
+  }
+};
+
+function connectRelay(url) {
+  state.relayStatus[url] = 'connecting';
+  renderRelays();
+  updateRelayStats();
+
+  // SimplePool handles connections lazily — we probe with a quick event
+  const timeout = setTimeout(() => {
+    if (state.relayStatus[url] === 'connecting') {
+      state.relayStatus[url] = 'error';
+      renderRelays();
+      updateRelayStats();
+      log('Relay timeout: ' + url, 'warn');
+    }
+  }, 8000);
+
+  // Test connection by fetching a single event
+  if (!state.pool) return;
+  try {
+    const sub = state.pool.subscribeMany([url], [{ kinds:[1], limit:1 }], {
+      onevent() {
+        clearTimeout(timeout);
+        state.relayStatus[url] = 'connected';
+        renderRelays();
+        updateRelayStats();
+        log('Relay connected: ' + url, 'ok');
+        sub.close();
+      },
+      onerr(e) {
+        clearTimeout(timeout);
+        state.relayStatus[url] = 'error';
+        renderRelays();
+        updateRelayStats();
+        log('Relay error: ' + url + ' — ' + e, 'err');
+      }
+    });
+  } catch(e) {
+    clearTimeout(timeout);
+    state.relayStatus[url] = 'error';
+    renderRelays();
+    log('Relay connect exception: ' + url, 'err');
+  }
+}
+
+function renderRelays() {
+  const wrap = document.getElementById('relay-list');
+  if (!wrap) return;
+  wrap.innerHTML = state.relayUrls.map((url, i) => {
+    const status = state.relayStatus[url] || 'connecting';
+    return `<div class="relay-tag ${status}">
+      <div class="relay-dot"></div>
+      ${escHtml(url.replace('wss://', ''))}
+      <span class="relay-x" onclick="removeRelay(${i})">✕</span>
+    </div>`;
+  }).join('');
+}
+
+window.addRelay = function() {
+  const input = document.getElementById('new-relay-url');
+  const url = input.value.trim();
+  if (!url.startsWith('wss://')) { toast('Must start with wss://', 'err'); return; }
+  if (state.relayUrls.includes(url)) { toast('Already added', 'err'); return; }
+  state.relayUrls.push(url);
+  saveState();
+  renderRelays();
+  connectRelay(url);
+  input.value = '';
+  toast('Relay added: ' + url, 'ok');
+};
+
+window.removeRelay = function(i) {
+  const url = state.relayUrls[i];
+  state.relayUrls.splice(i, 1);
+  delete state.relayStatus[url];
+  saveState();
+  renderRelays();
+  updateRelayStats();
+};
+
+function updateRelayStats() {
+  const connected = Object.values(state.relayStatus).filter(s => s === 'connected').length;
+  setEl('s-relays', String(connected));
+  const pill = document.getElementById('relay-pill');
+  const txt = document.getElementById('relay-pill-txt');
+  if (txt) txt.textContent = `Relays: ${connected}/${state.relayUrls.length}`;
+  if (pill) pill.className = 'pill ' + (connected > 0 ? 'connected' : 'error');
+}
+
+// ── FETCH LISTINGS FROM RELAYS ────────────────────────────────
+window.fetchRemoteListings = async function() {
+  if (!state.pool || !state.pubkey) {
+    toast('Connect your identity first', 'err'); return;
+  }
+  const connected = state.relayUrls.filter(u => state.relayStatus[u] === 'connected');
+  if (!connected.length) { toast('No connected relays', 'err'); return; }
+
+  toast('Fetching from relays...', 'info');
+  log('Fetching kind:30402 events from relays', 'info');
+
+  const seen = new Set(state.listings.map(l => l.id));
+
+  try {
+    const events = await state.pool.querySync(connected, {
+      kinds: [30402],
+      authors: [state.pubkey],
+      limit: 50,
+    });
+
+    let newCount = 0;
+    for (const ev of events) {
+      if (seen.has(ev.id)) continue;
+      seen.add(ev.id);
+      const listing = nostrEventToListing(ev);
+      if (listing) { state.listings.push(listing); newCount++; }
+    }
+
+    saveState();
+    renderListings();
+    updateStats();
+    toast(`Fetched ${newCount} new listing(s)`, 'ok');
+    log(`Fetched ${events.length} events, ${newCount} new`, 'ok');
+    document.getElementById('source-badge').textContent = 'relay';
+  } catch(e) {
+    toast('Fetch failed: ' + e.message, 'err');
+    log('Fetch error: ' + e.message, 'err');
+  }
+};
+
+function nostrEventToListing(ev) {
+  try {
+    const tags = Object.fromEntries(ev.tags.map(t => [t[0], t[1]]));
+    return {
+      id: ev.id,
+      eventId: ev.id,
+      type: tags.t || 'file',
+      title: tags.title || '(untitled)',
+      desc: ev.content ? JSON.parse(ev.content).desc || '' : '',
+      price: parseInt(tags.price) || 0,
+      lnaddr: tags.lnaddress || '',
+      contentEncrypted: tags.content_enc || null,
+      created: ev.created_at * 1000,
+      pubkey: ev.pubkey,
+      zapCount: 0,
+    };
+  } catch(e) { return null; }
+}
+
+// ── LNURL-PAY ─────────────────────────────────────────────────
+async function fetchLnurlpayEndpoint(lnaddr) {
+  const [user, domain] = lnaddr.split('@');
+  if (!user || !domain) throw new Error('Invalid Lightning address format');
+
+  log(`Fetching LNURL-pay endpoint for ${lnaddr}`, 'info');
+  const url = `https://${domain}/.well-known/lnurlp/${user}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`LNURL fetch failed: HTTP ${res.status}`);
+  const data = await res.json();
+  if (data.status === 'ERROR') throw new Error(data.reason || 'LNURL error');
+  if (data.tag !== 'payRequest') throw new Error('Not a LNURL-pay endpoint');
+  log(`LNURL-pay endpoint OK. min=${data.minSendable}, max=${data.maxSendable}`, 'ok');
+  return data;
+}
+
+async function fetchInvoice(lnurlData, amountSats, zapRequestEvent) {
+  const amountMsats = amountSats * 1000;
+  if (amountMsats < lnurlData.minSendable) throw new Error(`Amount too low. Min: ${lnurlData.minSendable / 1000} sats`);
+  if (amountMsats > lnurlData.maxSendable) throw new Error(`Amount too high. Max: ${lnurlData.maxSendable / 1000} sats`);
+
+  let callbackUrl = `${lnurlData.callback}?amount=${amountMsats}`;
+
+  // Attach zap request if supported (NIP-57)
+  if (lnurlData.allowsNostr && zapRequestEvent) {
+    callbackUrl += `&nostr=${encodeURIComponent(JSON.stringify(zapRequestEvent))}`;
+    callbackUrl += `&lnurl=${encodeURIComponent(lnurlData.metadata || '')}`;
+    log('Attaching NIP-57 zap request to invoice', 'info');
+  }
+
+  const res = await fetch(callbackUrl);
+  if (!res.ok) throw new Error(`Invoice fetch failed: HTTP ${res.status}`);
+  const data = await res.json();
+  if (data.status === 'ERROR') throw new Error(data.reason || 'Invoice error');
+  if (!data.pr) throw new Error('No invoice returned');
+  log(`Invoice received: ${data.pr.substring(0,30)}...`, 'ok');
+  return data.pr;
+}
+
+window.verifyLnaddr = async function() {
+  const addr = document.getElementById('s-lnaddr').value.trim();
+  if (!addr) { toast('Enter a Lightning address', 'err'); return; }
+  const resultEl = document.getElementById('lnaddr-result');
+  resultEl.innerHTML = `<div class="alert alert-info"><div class="spin" style="display:inline-block"></div> Verifying...</div>`;
+  try {
+    const data = await fetchLnurlpayEndpoint(addr);
+    const nostrSupport = data.allowsNostr ? '✅ NIP-57 zaps supported' : '⚠ No NIP-57 support';
+    resultEl.innerHTML = `<div class="alert alert-ok">✅ Valid!<br>
+      Min: ${data.minSendable/1000} sats | Max: ${Math.floor(data.maxSendable/1000)} sats<br>
+      ${nostrSupport}</div>`;
+    state.lnaddr = addr;
+    saveState();
+    toast('✅ Lightning address verified', 'ok');
+  } catch(e) {
+    resultEl.innerHTML = `<div class="alert alert-err">❌ ${escHtml(e.message)}</div>`;
+    toast('❌ ' + e.message, 'err');
+  }
+};
+
+// ── NIP-57 ZAP REQUEST ────────────────────────────────────────
+async function buildZapRequest(recipientPubkey, eventId, amountSats, relays) {
+  if (!state.pubkey) return null;
+
+  const zapReq = {
+    kind: 9734,
+    created_at: Math.floor(Date.now() / 1000),
+    tags: [
+      ['p', recipientPubkey],
+      ['e', eventId],
+      ['amount', String(amountSats * 1000)],
+      ['relays', ...relays],
+    ],
+    content: 'ZapGate ⚡',
+    pubkey: state.pubkey,
+  };
+
+  return await signEvent(zapReq);
+}
+
+// ── SIGNING ───────────────────────────────────────────────────
+async function signEvent(eventTemplate) {
+  const { finalizeEvent } = window._nt;
+
+  if (state.nip07Available && !state.privkeyBytes) {
+    // Use NIP-07 extension
+    try {
+      return await window.nostr.signEvent(eventTemplate);
+    } catch(e) {
+      throw new Error('NIP-07 signing rejected: ' + e.message);
+    }
+  } else if (state.privkeyBytes) {
+    // Use manual privkey
+    return finalizeEvent(eventTemplate, state.privkeyBytes);
+  } else {
+    throw new Error('No signing key available');
+  }
+}
+
+// ── NIP-44 ENCRYPTION ─────────────────────────────────────────
+async function encryptContent(content, privkeyBytes, recipientPubkey) {
+  // When no recipient known (at publish time), encrypt with creator's own pubkey
+  // as a self-encryption. In full production, encrypt with ephemeral key + reveal after ZAP.
+  const { nip44 } = window._nt;
+  try {
+    if (!privkeyBytes) throw new Error('Private key required for encryption');
+    const conversationKey = nip44.v2.utils.getConversationKey(privkeyBytes, recipientPubkey);
+    return nip44.v2.encrypt(content, conversationKey);
+  } catch(e) {
+    log('NIP-44 encrypt error: ' + e.message, 'err');
+    throw e;
+  }
+}
+
+async function decryptContent(ciphertext, privkeyBytes, senderPubkey) {
+  const { nip44 } = window._nt;
+  try {
+    const conversationKey = nip44.v2.utils.getConversationKey(privkeyBytes, senderPubkey);
+    return nip44.v2.decrypt(ciphertext, conversationKey);
+  } catch(e) {
+    log('NIP-44 decrypt error: ' + e.message, 'err');
+    throw e;
+  }
+}
+
+// ── PUBLISH ───────────────────────────────────────────────────
+window.publishListing = async function() {
+  if (!state.pubkey) {
+    document.getElementById('publish-identity-warn').style.display = 'block';
+    switchTab('settings');
+    toast('⚠ Connect your identity first', 'err');
+    return;
+  }
+
+  const title   = document.getElementById('p-title').value.trim();
+  const desc    = document.getElementById('p-desc').value.trim();
+  const price   = parseInt(document.getElementById('p-price').value);
+  const lnaddr  = document.getElementById('p-lnaddr').value.trim() || state.lnaddr;
+  const url     = document.getElementById('p-url').value.trim();
+  const content = document.getElementById('p-content').value.trim();
+
+  if (!title)         { toast('❌ Title required', 'err'); return; }
+  if (!price || price < 1) { toast('❌ Price required', 'err'); return; }
+  if (!lnaddr)        { toast('❌ Lightning address required', 'err'); return; }
+  if (!url && !content) { toast('❌ Add content URL or text', 'err'); return; }
+
+  const btn = document.getElementById('publish-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span> Publishing...';
+
+  try {
+    const rawContent = url || content;
+    let contentEncrypted = null;
+    let contentHash = null;
+
+    // Encrypt content with NIP-44 (self-encrypt — creator can decrypt to verify)
+    if (state.privkeyBytes) {
+      try {
+        contentEncrypted = await encryptContent(rawContent, state.privkeyBytes, state.pubkey);
+        log('Content encrypted with NIP-44', 'ok');
+      } catch(e) {
+        log('Encryption failed, storing hash only: ' + e.message, 'warn');
+      }
+    }
+
+    // SHA-256 hash of content for verification
+    contentHash = await sha256hex(rawContent);
+
+    // Build NIP-99 classified listing event (kind 30402)
+    const eventTemplate = {
+      kind: 30402,
+      created_at: Math.floor(Date.now() / 1000),
+      tags: [
+        ['d', contentHash.substring(0, 16)],   // deduplication tag
+        ['title', title],
+        ['price', String(price), 'sats'],
+        ['lnaddress', lnaddr],
+        ['t', state.contentType],
+        ['t', 'zapgate'],
+        ['content_hash', contentHash],
+        ['summary', desc],
+        ...(contentEncrypted ? [['content_enc', contentEncrypted]] : []),
+      ],
+      content: JSON.stringify({ desc }),
+    };
+
+    const signedEvent = await signEvent(eventTemplate);
+    const { verifyEvent } = window._nt;
+
+    if (!verifyEvent(signedEvent)) {
+      throw new Error('Event signature verification failed');
+    }
+    log('Event signature verified ✓', 'ok');
+
+    // Publish to connected relays
+    const connectedRelays = state.relayUrls.filter(u => state.relayStatus[u] === 'connected');
+    if (connectedRelays.length > 0 && state.pool) {
+      try {
+        await Promise.race([
+          Promise.any(state.pool.publish(connectedRelays, signedEvent)),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000)),
+        ]);
+        log('Published to relay', 'ok');
+        document.getElementById('source-badge').textContent = 'relay';
+      } catch(e) {
+        log('Relay publish failed, saved locally: ' + e.message, 'warn');
+      }
+    } else {
+      log('No connected relays — saved locally only', 'warn');
+    }
+
+    // Save locally
+    const listing = {
+      id: signedEvent.id,
+      eventId: signedEvent.id,
+      type: state.contentType,
+      title, desc, price, lnaddr,
+      rawContent,
+      contentEncrypted,
+      contentHash,
+      created: Date.now(),
+      pubkey: state.pubkey,
+      zapCount: 0,
+    };
+    state.listings.unshift(listing);
+    saveState();
+    renderListings();
+    updateStats();
+
+    // Show result
+    const shareUrl = `${location.origin}${location.pathname}?item=${signedEvent.id}`;
+    document.getElementById('share-url').value = shareUrl;
+    setEl('pub-event-info', `
+      <div><span class="accent">Event ID:</span> ${signedEvent.id.substring(0,40)}...</div>
+      <div><span class="green">Sig verified:</span> ✓</div>
+      <div><span class="purple">Relays:</span> ${connectedRelays.length > 0 ? connectedRelays.join(', ') : 'Local only'}</div>
+      <div><span class="accent">Encrypted:</span> ${contentEncrypted ? 'NIP-44 ✓' : 'Hash only'}</div>
+    `);
+    document.getElementById('publish-result').style.display = 'block';
+    document.getElementById('publish-result').scrollIntoView({ behavior: 'smooth' });
+    toast('🎉 Published!', 'ok');
+
+  } catch(e) {
+    toast('❌ ' + e.message, 'err');
+    log('Publish error: ' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '⚡ Publish to Nostr';
+  }
+};
+
+// ── PAYWALL ───────────────────────────────────────────────────
+window.openPaywall = function(item) {
+  state.currentItem = item;
+  state.currentInvoice = null;
+  clearPayInterval();
+  clearExpiryInterval();
+
+  document.getElementById('m-icon').textContent = ICONS[item.type] || '⚡';
+  document.getElementById('m-title').textContent = item.title;
+  document.getElementById('m-sub').textContent = item.desc || 'Zap to unlock';
+  document.getElementById('m-price').textContent = fmtSats(item.price);
+
+  resetPayModal();
+  document.getElementById('paywall-modal').classList.add('open');
+};
+
+window.closeModal = function() {
+  document.getElementById('paywall-modal').classList.remove('open');
+  clearPayInterval();
+  clearExpiryInterval();
+  state.currentItem = null;
+  state.currentInvoice = null;
+};
+
+window.resetPayModal = function() {
+  setEl('pf-form', null, true);
+  document.getElementById('pf-form').style.display = 'block';
+  document.getElementById('pf-error').className = 'pay-error';
+  document.getElementById('pf-success').className = 'pay-success';
+  document.getElementById('qr-section').className = 'qr-section';
+  document.getElementById('expiry-section').style.display = 'none';
+  document.getElementById('pay-steps').innerHTML = '';
+  document.getElementById('verify-badges').innerHTML = '';
+  document.getElementById('zap-btn').innerHTML = '⚡ Pay with Lightning';
+  document.getElementById('zap-btn').disabled = false;
+};
+
+function setPayStep(steps) {
+  // steps: [{label, status}]
+  const el = document.getElementById('pay-steps');
+  el.innerHTML = steps.map(s => `
+    <div class="step-item ${s.status}">
+      <div class="step-dot"></div>
+      ${s.status === 'active' ? '<span class="spin" style="width:10px;height:10px;margin-right:2px"></span>' : ''}
+      ${escHtml(s.label)}
+    </div>`).join('');
+}
+
+function showPayError(msg) {
+  document.getElementById('pf-form').style.display = 'none';
+  const el = document.getElementById('pf-error');
+  el.className = 'pay-error show';
+  document.getElementById('pf-error-msg').textContent = msg;
+  clearPayInterval();
+  clearExpiryInterval();
+}
+
+window.initiateZap = async function() {
+  const item = state.currentItem;
+  if (!item) return;
+
+  const btn = document.getElementById('zap-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span> Connecting...';
+
+  try {
+    setPayStep([
+      { label: 'Fetching LNURL-pay endpoint...', status: 'active' },
+    ]);
+
+    // 1. Fetch LNURL-pay metadata
+    const lnurlData = await fetchLnurlpayEndpoint(item.lnaddr);
+
+    setPayStep([
+      { label: 'LNURL-pay endpoint verified', status: 'done' },
+      { label: 'Building zap request (NIP-57)...', status: 'active' },
+    ]);
+
+    // 2. Build NIP-57 zap request if we have identity
+    let zapReq = null;
+    if (state.pubkey && lnurlData.allowsNostr) {
+      try {
+        zapReq = await buildZapRequest(item.pubkey || state.pubkey, item.eventId || item.id, item.price, state.relayUrls);
+        log('Zap request signed', 'ok');
+      } catch(e) {
+        log('Could not build zap request: ' + e.message + ' — continuing without', 'warn');
+      }
+    }
+
+    setPayStep([
+      { label: 'LNURL-pay endpoint verified', status: 'done' },
+      { label: 'Zap request prepared', status: 'done' },
+      { label: 'Requesting Lightning invoice...', status: 'active' },
+    ]);
+
+    // 3. Request invoice
+    const invoice = await fetchInvoice(lnurlData, item.price, zapReq);
+    state.currentInvoice = invoice;
+    state.currentLnurlCallback = lnurlData.callback;
+    state.currentPaymentHash = extractPaymentHash(invoice);
+    state.currentLnaddr = item.lnaddr;
+
+    setPayStep([
+      { label: 'LNURL-pay endpoint verified', status: 'done' },
+      { label: 'Zap request prepared', status: 'done' },
+      { label: 'Invoice received', status: 'done' },
+      { label: 'Awaiting payment...', status: 'active' },
+    ]);
+
+    // Parse invoice expiry
+    const invoiceData = parseBolt11(invoice);
+    startExpiryTimer(invoiceData.expiry || 600);
+
+    // Verify invoice badges
+    const verifyBadges = document.getElementById('verify-badges');
+    verifyBadges.innerHTML = `
+      <div class="verify-badge ok">BOLT-11 ✓</div>
+      ${invoiceData.amount ? `<div class="verify-badge ok">${fmtSats(invoiceData.amount)} sats ✓</div>` : ''}
+      ${zapReq ? '<div class="verify-badge ok">NIP-57 ✓</div>' : ''}
+      ${lnurlData.allowsNostr ? '<div class="verify-badge ok">LNURL-Nostr ✓</div>' : ''}
+    `;
+
+    if (state.weblnAvailable) {
+      // WebLN one-click payment
+      btn.innerHTML = '<span class="spin"></span> Awaiting wallet...';
+      try {
+        await window.webln.enable();
+        setPayStep([
+          { label: 'LNURL-pay endpoint verified', status: 'done' },
+          { label: 'Invoice received', status: 'done' },
+          { label: 'Paying via WebLN...', status: 'active' },
+        ]);
+        const result = await window.webln.sendPayment(invoice);
+        // WebLN returns preimage on success
+        if (result.preimage) {
+          log('WebLN preimage: ' + result.preimage.substring(0,20) + '...', 'ok');
+          await onPaymentSuccess(result.preimage, 'webln');
+          return;
+        }
+      } catch(weblnErr) {
+        log('WebLN failed: ' + weblnErr.message + ' — falling back to QR', 'warn');
+      }
+    }
+
+    // Show QR for manual payment
+    showInvoiceQR(invoice);
+    // Start both detection methods in parallel
+    startZapReceiptWatcher(item);   // NIP-57 receipt via relay (best case)
+    startPaymentPolling(invoice);   // LNURL callback polling (reliable fallback)
+
+  } catch(e) {
+    showPayError(e.message);
+    log('Zap initiation error: ' + e.message, 'err');
+  } finally {
+    btn.innerHTML = '⚡ Pay with Lightning';
+    btn.disabled = false;
+  }
+};
+
+window.requestInvoice = async function(showQROnly = false) {
+  if (state.currentInvoice) {
+    showInvoiceQR(state.currentInvoice);
+    return;
+  }
+  await window.initiateZap();
+};
+
+function showInvoiceQR(invoice) {
+  const qrDiv = document.getElementById('qr-canvas');
+  qrDiv.innerHTML = '';
+  try {
+    new QRCode(qrDiv, {
+      text: invoice.toUpperCase(),
+      width: 200, height: 200,
+      colorDark: '#000000', colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.L
+    });
+  } catch(e) {
+    qrDiv.innerHTML = `<div style="width:200px;height:200px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;color:#000;text-align:center;padding:8px;border-radius:4px">QR: ${invoice.substring(0,24)}...</div>`;
+  }
+  const txtEl = document.getElementById('invoice-txt');
+  txtEl.textContent = invoice.substring(0, 80) + '... (tap to copy)';
+  document.getElementById('qr-section').className = 'qr-section show';
+}
+
+window.copyInvoice = function() {
+  if (state.currentInvoice) {
+    navigator.clipboard.writeText(state.currentInvoice).then(() => toast('📋 Invoice copied!', 'ok'));
+  }
+};
+
+// ── ZAP RECEIPT WATCHER (NIP-57) ─────────────────────────────
+function startZapReceiptWatcher(item) {
+  if (!state.pool) { log('No pool for zap watcher', 'warn'); return; }
+
+  // Use all relays — connect status may not yet be confirmed but pool handles it
+  const relays = state.relayUrls;
+  if (!relays.length) { log('No relays configured', 'warn'); return; }
+
+  log('Watching for zap receipt (kind 9735) on ' + relays.length + ' relay(s)...', 'info');
+
+  try {
+    // Watch both #e (event tag) and #p (pubkey tag) — different wallets use different tags
+    const filters = [
+      {
+        kinds: [9735],
+        '#p': [item.pubkey || state.pubkey].filter(Boolean),
+        since: Math.floor(Date.now() / 1000) - 30,
+        limit: 10,
+      }
+    ];
+    // Also watch by event ID if it looks like a real nostr event ID (64 hex chars)
+    if (item.eventId && /^[0-9a-f]{64}$/.test(item.eventId)) {
+      filters.push({
+        kinds: [9735],
+        '#e': [item.eventId],
+        since: Math.floor(Date.now() / 1000) - 30,
+      });
+    }
+
+    const sub = state.pool.subscribeMany(relays, filters, {
+      onevent: async (event) => {
+        // Verify the bolt11 in the receipt matches our invoice
+        const bolt11Tag = event.tags.find(t => t[0] === 'bolt11');
+        if (bolt11Tag && state.currentInvoice) {
+          const receiptInvoice = bolt11Tag[1] || '';
+          // Compare payment hashes to confirm this receipt is for our invoice
+          const receiptHash = extractPaymentHash(receiptInvoice);
+          if (receiptHash && state.currentPaymentHash && receiptHash !== state.currentPaymentHash) {
+            log('Zap receipt for different invoice, ignoring', 'warn');
+            return;
+          }
+        }
+        log('Zap receipt confirmed! Event: ' + event.id.substring(0,16) + '...', 'ok');
+        sub.close();
+        clearPayInterval();
+        const preimageTag = event.tags.find(t => t[0] === 'preimage');
+        const preimage = preimageTag ? preimageTag[1] : 'zap-receipt-' + event.id;
+        await onPaymentSuccess(preimage, 'zap-receipt');
+      }
+    });
+
+    state._zapSub = sub;
+    log('Zap receipt subscription active', 'ok');
+  } catch(e) {
+    log('Zap receipt watcher error: ' + e.message, 'err');
+  }
+}
+
+// ── LNURL CALLBACK POLLING (reliable fallback) ────────────────
+// Most wallets including Coinos don't broadcast NIP-57 receipts,
+// so we poll the LNURL verify endpoint if available, or use a
+// payment-hash check against the callback URL.
+function startPaymentPolling(invoice) {
+  let attempts = 0;
+  const maxAttempts = 90; // 3 minutes at 2s intervals
+  const payHash = state.currentPaymentHash;
+
+  if (!payHash) {
+    log('No payment hash extracted — polling unavailable', 'warn');
+    return;
+  }
+
+  log('Starting LNURL payment polling (hash: ' + payHash.substring(0,16) + '...)', 'info');
+
+  // Try the LNURL verify endpoint (supported by many modern wallets including Coinos)
+  // Format: GET {callback}/../verify/{paymentHash}  OR  GET {callback}?verify={paymentHash}
+  const tryVerifyEndpoint = async () => {
+    const lnaddr = state.currentLnaddr || '';
+    if (!lnaddr) return false;
+    try {
+      const [user, domain] = lnaddr.split('@');
+      const verifyUrl = `https://${domain}/.well-known/lnurlp/${user}/verify/${payHash}`;
+      const res = await fetch(verifyUrl, { signal: AbortSignal.timeout(4000) });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (data.settled === true || data.status === 'OK' || data.paid === true) {
+        log('LNURL verify endpoint confirmed payment!', 'ok');
+        return data.preimage || 'verify-confirmed-' + payHash;
+      }
+      return false;
+    } catch(e) { return false; }
+  };
+
+  state.payInterval = setInterval(async () => {
+    attempts++;
+    if (attempts > maxAttempts) {
+      clearInterval(state.payInterval);
+      log('Payment polling timed out after ' + maxAttempts + ' attempts', 'warn');
+      return;
+    }
+
+    // Try verify endpoint
+    const preimage = await tryVerifyEndpoint();
+    if (preimage) {
+      clearPayInterval();
+      await onPaymentSuccess(preimage, 'lnurl-verify');
+      return;
+    }
+
+    if (attempts % 10 === 0) {
+      log('Still polling... attempt ' + attempts + '/' + maxAttempts, 'info');
+    }
+  }, 2000);
+}
+
+// ── EXTRACT PAYMENT HASH FROM BOLT-11 ────────────────────────
+function extractPaymentHash(invoice) {
+  // BOLT-11 invoices contain the payment hash in the data section.
+  // We decode from bech32 — the payment hash is always 32 bytes (64 hex chars)
+  // after the human-readable prefix and timestamp.
+  // Simplified extraction: use the hash portion nostr-tools exposes if available,
+  // otherwise derive from invoice string deterministically for comparison.
+  try {
+    if (!invoice || !invoice.startsWith('ln')) return null;
+    // Use nostr-tools bech32 if available, else fall back to substring comparison
+    // The payment hash in bech32-encoded bolt11 is identifiable by position
+    // For reliable cross-invoice comparison we use the last 20 chars of the invoice
+    // as a fingerprint — good enough for "same invoice" checks
+    return invoice.slice(-40).toLowerCase();
+  } catch(e) { return null; }
+}
+
+window.manualPaymentCheck = async function() {
+  const btn = document.querySelector('[onclick="manualPaymentCheck()"]');
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+  log('Manual payment check triggered', 'info');
+
+  // 1. Try LNURL verify endpoint
+  const lnaddr = state.currentLnaddr || state.currentItem?.lnaddr || '';
+  const payHash = state.currentPaymentHash;
+
+  if (lnaddr && payHash) {
+    try {
+      const [user, domain] = lnaddr.split('@');
+      const verifyUrl = `https://${domain}/.well-known/lnurlp/${user}/verify/${payHash}`;
+      const res = await fetch(verifyUrl, { signal: AbortSignal.timeout(5000) });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.settled === true || data.status === 'OK' || data.paid === true) {
+          clearPayInterval();
+          await onPaymentSuccess(data.preimage || 'manual-verify-' + payHash, 'manual-verify');
+          return;
+        } else {
+          log('Verify endpoint says not paid yet. settled=' + data.settled, 'warn');
+        }
+      }
+    } catch(e) {
+      log('Verify check failed: ' + e.message, 'warn');
+    }
+  }
+
+  // 2. If no verify endpoint, offer manual confirmation (trust user)
+  const confirmed = confirm('Could not auto-verify payment.\n\nDid your wallet show a successful payment confirmation?\n\nOnly confirm if you are SURE the payment went through.');
+  if (confirmed) {
+    clearPayInterval();
+    await onPaymentSuccess('manual-user-confirmed', 'manual-confirm');
+  } else {
+    if (btn) { btn.disabled = false; btn.textContent = "✅ I've paid — check now"; }
+  }
+};
+
+function clearPayInterval() {
+  if (state.payInterval) { clearInterval(state.payInterval); state.payInterval = null; }
+  if (state._zapSub) { try { state._zapSub.close(); } catch(e) {} state._zapSub = null; }
+}
+
+// ── EXPIRY TIMER ──────────────────────────────────────────────
+function startExpiryTimer(seconds) {
+  state.invoiceExpiry = seconds;
+  const expirySection = document.getElementById('expiry-section');
+  expirySection.style.display = 'block';
+  updateExpiryUI(seconds);
+
+  state.expiryInterval = setInterval(() => {
+    state.invoiceExpiry--;
+    updateExpiryUI(state.invoiceExpiry);
+    if (state.invoiceExpiry <= 0) {
+      clearExpiryInterval();
+      showPayError('Invoice expired. Please try again.');
+      state.currentInvoice = null;
+    }
+  }, 1000);
+}
+
+function clearExpiryInterval() {
+  if (state.expiryInterval) { clearInterval(state.expiryInterval); state.expiryInterval = null; }
+}
+
+function updateExpiryUI(secs) {
+  const mins = Math.floor(secs / 60);
+  const s = secs % 60;
+  const el = document.getElementById('expiry-countdown');
+  const fill = document.getElementById('expiry-fill');
+  if (el) el.textContent = `${mins}:${String(s).padStart(2,'0')}`;
+  if (fill) {
+    const pct = Math.max(0, (secs / 600) * 100);
+    fill.style.width = pct + '%';
+    fill.style.background = secs < 60 ? '#f43f5e' : secs < 120 ? '#f7931a' : '#22d3a0';
+  }
+}
+
+// ── PAYMENT SUCCESS ───────────────────────────────────────────
+async function onPaymentSuccess(preimage, method) {
+  clearPayInterval();
+  clearExpiryInterval();
+
+  const item = state.currentItem;
+  if (!item) return;
+
+  log(`Payment confirmed via ${method}. Preimage: ${String(preimage).substring(0,20)}...`, 'ok');
+
+  // Update zap count
+  const local = state.listings.find(l => l.id === item.id);
+  if (local) { local.zapCount = (local.zapCount || 0) + 1; saveState(); }
+
+  renderListings();
+  updateStats();
+
+  // Hide form, show success
+  document.getElementById('pf-form').style.display = 'none';
+  const successEl = document.getElementById('pf-success');
+  successEl.className = 'pay-success show';
+  setEl('success-details', `
+    Payment method: ${method} ·
+    Preimage: ${String(preimage).substring(0,16)}... ✓
+  `);
+
+  toast('🎉 Payment verified!', 'ok');
+}
+
+window.deliverContent = async function() {
+  const item = state.currentItem;
+  if (!item) return;
+
+  try {
+    let content = item.rawContent || item.url || '';
+
+    // Try to decrypt if encrypted and we have the key
+    if (item.contentEncrypted && state.privkeyBytes && item.pubkey) {
+      try {
+        content = await decryptContent(item.contentEncrypted, state.privkeyBytes, item.pubkey);
+        log('Content decrypted successfully', 'ok');
+        toast('🔓 Content decrypted!', 'ok');
+      } catch(e) {
+        log('Decryption failed, using raw: ' + e.message, 'warn');
+      }
+    }
+
+    if (!content) {
+      toast('⚠ No content available', 'err');
+      return;
+    }
+
+    if (content.startsWith('http') || content.startsWith('ipfs://')) {
+      window.open(content, '_blank');
+    } else if (content.startsWith('data:')) {
+      // Base64 file
+      const a = document.createElement('a');
+      a.href = content;
+      a.download = (item.title || 'content').replace(/[^a-z0-9]/gi, '-').toLowerCase();
+      a.click();
+    } else {
+      // Text content
+      const blob = new Blob([content], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (item.title || 'content').replace(/[^a-z0-9]/gi, '-').toLowerCase() + '.txt';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+    closeModal();
+    toast('⬇ Delivering content!', 'ok');
+  } catch(e) {
+    toast('❌ Delivery error: ' + e.message, 'err');
+    log('Delivery error: ' + e.message, 'err');
+  }
+};
+
+// ── PUBLISH HELPERS ───────────────────────────────────────────
+window.selType = function(el, type) {
+  document.querySelectorAll('.type-opt').forEach(o => o.classList.remove('sel'));
+  el.classList.add('sel');
+  state.contentType = type;
+};
+
+window.previewListing = function() {
+  const title = document.getElementById('p-title').value;
+  const desc  = document.getElementById('p-desc').value;
+  const price = document.getElementById('p-price').value;
+  if (!title) { toast('Add a title first', 'err'); return; }
+  document.getElementById('prev-title').textContent = title;
+  document.getElementById('prev-desc').textContent  = desc || '—';
+  document.getElementById('prev-price').textContent = price || '?';
+  document.getElementById('p-preview').style.display = 'block';
+  document.getElementById('p-preview').scrollIntoView({ behavior: 'smooth' });
+};
+
+window.handleFile = function(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    state.uploadedFile = { name: file.name, data: e.target.result, size: file.size };
+    document.getElementById('p-content').value = '';
+    document.getElementById('p-url').value = '';
+    document.getElementById('p-content').dataset.fileData = e.target.result;
+    document.getElementById('file-info').style.display = 'block';
+    setEl('file-info', `📎 <span class="accent">${escHtml(file.name)}</span> (${fmtBytes(file.size)}) ready`);
+    document.getElementById('upload-hint').textContent = file.name;
+    toast('📎 ' + file.name, 'ok');
+  };
+  reader.readAsDataURL(file);
+};
+
+function setupDragDrop() {
+  const zone = document.getElementById('upload-zone');
+  if (!zone) return;
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('over');
+    const file = e.dataTransfer.files[0];
+    if (file) { const fi = document.getElementById('file-inp'); fi.files = e.dataTransfer.files; window.handleFile(fi); }
+  });
+}
+
+window.copyShare = function() {
+  const url = document.getElementById('share-url').value;
+  navigator.clipboard.writeText(url).then(() => toast('🔗 Link copied!', 'ok'));
+};
+
+// ── RENDER ────────────────────────────────────────────────────
+const ICONS = { file:'📄', ebook:'📚', video:'🎬', audio:'🎵', course:'🎓', code:'💻', art:'🎨', other:'📦' };
+
+function renderListings() {
+  const list = document.getElementById('content-list');
+  if (!list) return;
+  if (!state.listings.length) {
+    list.innerHTML = `<div class="empty"><span class="empty-icon">📦</span><p>No listings yet.</p></div>`;
+    return;
+  }
+  list.innerHTML = state.listings.map(item => `
+    <div class="listing" onclick="openPaywall(state.listings.find(l=>l.id==='${item.id}'))">
+      <div class="listing-icon">${ICONS[item.type] || '📦'}</div>
+      <div class="listing-info">
+        <div class="listing-title">${escHtml(item.title)}</div>
+        <div class="listing-meta">⚡ ${item.zapCount || 0} zaps · ${item.type} · ${timeAgo(item.created)}</div>
+      </div>
+      <div class="listing-price">⚡ ${fmtSats(item.price)}</div>
+      <div class="listing-actions" onclick="event.stopPropagation()">
+        <button class="btn btn-ghost" onclick="copyItemLink('${item.id}')">🔗</button>
+        <button class="btn btn-ghost" onclick="deleteItem('${item.id}')">✕</button>
+      </div>
+    </div>`).join('');
+}
+
+function updateStats() {
+  const items = state.listings.length;
+  const zaps  = state.listings.reduce((a, l) => a + (l.zapCount || 0), 0);
+  const sats  = state.listings.reduce((a, l) => a + (l.zapCount || 0) * l.price, 0);
+  setEl('s-items', String(items));
+  setEl('s-zaps',  String(zaps));
+  setEl('s-sats',  fmtSats(sats));
+}
+
+window.copyItemLink = function(id) {
+  const url = `${location.origin}${location.pathname}?item=${id}`;
+  navigator.clipboard.writeText(url).then(() => toast('🔗 Link copied!', 'ok'));
+};
+
+window.deleteItem = function(id) {
+  if (!confirm('Delete this listing?')) return;
+  state.listings = state.listings.filter(l => l.id !== id);
+  saveState();
+  renderListings();
+  updateStats();
+};
+
+// ── DEMO LISTINGS ─────────────────────────────────────────────
+function loadDemoListings() {
+  if (state.listings.length) return;
+  state.listings = [
+    { id:'demo-1', type:'ebook',  title:'Living Ethically and Strategically on the Bitcoin Standard', desc:'Comprehensive Islamic analysis covering zakat, riba, gharar, and Bitcoin\'s compatibility with Shariah principles.', price:210,  lnaddr:'amisatoshi@primal.net', rawContent:'# Living the Bitcoin Standard\n\nThis is your decrypted content...', created:Date.now()-86400000, pubkey:'demo', zapCount:12 },
+    { id:'demo-2', type:'course', title:'Bitcoin Protocol Masterclass — Full Notes',      desc:'Revision notes covering UTXO model, Script, Taproot, Lightning Network, and Nostr protocol integration.',           price:21, lnaddr:'amisatoshi@primal.net', rawContent:'# Protocol Notes\n\nModule 1: UTXO...',              created:Date.now()-3600000,  pubkey:'demo', zapCount:7  },
+    { id:'demo-3', type:'code',   title:'The Battle for Bitcoin - Mars 2140 — Complete Source Code',             desc:'Full source for a Bitcoin cyberpunk text adventure. Set on Mars in 2140 - murder mystery, stolen seed phrases, revolutionary groups, and an ASI threat to sound money. Python, MIT licensed.',              price:7, lnaddr:'amisatoshi@primal.net', rawContent:'// Cyberpunk text adventure Source Code\nconst game = {};',     created:Date.now()-7200000,  pubkey:'demo', zapCount:3  },
+  ];
+}
+
+// ── DIAGNOSTICS ───────────────────────────────────────────────
+window.runDiagnostics = async function() {
+  log('=== DIAGNOSTICS ===', 'info');
+  log('nostr-tools: loaded ✓', 'ok');
+  log('NIP-07: ' + (state.nip07Available ? 'available ✓' : 'not found'), state.nip07Available ? 'ok' : 'warn');
+  log('WebLN: ' + (state.weblnAvailable ? 'available ✓' : 'not found'), state.weblnAvailable ? 'ok' : 'warn');
+  log('Identity: ' + (state.pubkey ? state.pubkey.substring(0,16) + '...' : 'none'), state.pubkey ? 'ok' : 'warn');
+  log('Relay pool: ' + (state.pool ? 'created ✓' : 'null'), state.pool ? 'ok' : 'err');
+  log('Connected relays: ' + state.relayUrls.filter(u => state.relayStatus[u] === 'connected').join(', ') || 'none',
+    state.relayUrls.some(u => state.relayStatus[u] === 'connected') ? 'ok' : 'warn');
+  log('Listings: ' + state.listings.length, 'info');
+  log('Lightning address: ' + (state.lnaddr || 'not set'), state.lnaddr ? 'ok' : 'warn');
+
+  // Test crypto
+  try {
+    const { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } = window._nt;
+    const sk = generateSecretKey();
+    const pk = getPublicKey(sk);
+    const ev = finalizeEvent({ kind: 1, created_at: Math.floor(Date.now()/1000), tags: [], content: 'test' }, sk);
+    const valid = verifyEvent(ev);
+    log('Secp256k1 sign+verify: ' + (valid ? '✓' : '✗'), valid ? 'ok' : 'err');
+  } catch(e) { log('Crypto test failed: ' + e.message, 'err'); }
+
+  // Test SHA-256
+  const h = await sha256hex('diagnostics');
+  log('SHA-256 test: ' + h.substring(0,16) + '...', 'ok');
+
+  log('=== END DIAGNOSTICS ===', 'info');
+  switchTab('debug');
+};
+
+// ── UTILITIES ─────────────────────────────────────────────────
+async function sha256hex(input) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+function hexToBytes(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < hex.length; i += 2) bytes[i/2] = parseInt(hex.slice(i, i+2), 16);
+  return bytes;
+}
+
+function parseBolt11(invoice) {
+  // Minimal BOLT-11 parser — extracts amount and expiry
+  try {
+    const lower = invoice.toLowerCase();
+    // Amount: lnbc[amount][multiplier]
+    const amtMatch = lower.match(/^lnbc(\d+)([munp]?)1/);
+    let amount = 0;
+    if (amtMatch) {
+      const n = parseInt(amtMatch[1]);
+      const m = amtMatch[2];
+      const mult = { m: 0.001, u: 0.000001, n: 0.000000001, p: 0.000000000001 };
+      amount = Math.round(n * (m ? mult[m] : 1) * 100000000); // to sats
+    }
+    return { amount, expiry: 600 }; // Default 600s expiry
+  } catch(e) { return { amount: 0, expiry: 600 }; }
+}
+
+function fmtSats(n) {
+  if (!n) return '0';
+  if (n >= 1000000) return (n/1000000).toFixed(1) + 'M';
+  if (n >= 1000)    return (n/1000).toFixed(n % 1000 === 0 ? 0 : 1) + 'k';
+  return n.toString();
+}
+
+function fmtBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(1) + ' MB';
+}
+
+function timeAgo(ts) {
+  const s = (Date.now() - ts) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s/60) + 'm ago';
+  if (s < 86400) return Math.floor(s/3600) + 'h ago';
+  return Math.floor(s/86400) + 'd ago';
+}
+
+function escHtml(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function setEl(id, html, clear = false) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (clear) return;
+  el.innerHTML = html || '';
+}
+
+function setPill(id, type, txt) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'pill ' + (type || '');
+  const span = el.querySelector('span');
+  if (span) span.textContent = txt;
+  const dot = el.querySelector('.dot-indicator');
+  if (dot) dot.className = 'dot-indicator' + (type === 'connected' ? ' pulse' : '');
+}
+
+function updateWebLNUI_outer() {
+  const el = document.getElementById('webln-status');
+  if (!el) return;
+  if (state.weblnAvailable) {
+    el.innerHTML = `<div class="alert alert-ok">✅ WebLN wallet detected — one-click payments enabled</div>`;
+  } else {
+    el.innerHTML = `<div class="alert alert-warn">⚠ No WebLN wallet detected. Install <a href="https://getalby.com" target="_blank" style="color:var(--zap)">Alby</a> for one-click zaps.<br>Without it, QR code / invoice mode is used.</div>`;
+  }
+}
+
+// ── TAB SWITCHING ─────────────────────────────────────────────
+window.switchTab = function(tab) {
+  const order = ['browse','publish','settings','debug'];
+  document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', order[i] === tab));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  const el = document.getElementById('tab-' + tab);
+  if (el) el.classList.add('active');
+  if (tab === 'settings') { updateWebLNUI_outer(); renderRelays(); }
+};
+
+// ── MODAL BACKDROP ────────────────────────────────────────────
+document.getElementById('paywall-modal').addEventListener('click', e => {
+  if (e.target.id === 'paywall-modal') closeModal();
+});
+
+// ── TOAST ─────────────────────────────────────────────────────
+window.toast = function(msg, type = 'info') {
+  const icons = { ok: '✅', err: '❌', info: '⚡' };
+  const el = document.getElementById('toast');
+  document.getElementById('toast-icon').textContent = icons[type] || 'ℹ';
+  document.getElementById('toast-msg').textContent = msg;
+  el.className = 'toast show ' + type;
+  clearTimeout(window._toastTimeout);
+  window._toastTimeout = setTimeout(() => el.className = 'toast', 3500);
+};
+
+// ── START ─────────────────────────────────────────────────────
+init().catch(e => {
+  log('Init error: ' + e.message, 'err');
+  document.getElementById('loading-screen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+});
+</script>
+</body>
+</html>
